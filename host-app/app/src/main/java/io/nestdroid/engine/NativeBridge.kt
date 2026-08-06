@@ -7,4 +7,5 @@ object NativeBridge {
 
     external fun runCapabilityProbe(): String
     external fun runSupervisorTest(privateDir: String): String
+    external fun runElfExecutionProbe(nativeLibDir: String, filesDir: String): String
 }

@@ -3,6 +3,7 @@ use jni::sys::jstring;
 use jni::JNIEnv;
 use std::ffi::CString;
 
+use crate::elf_probe;
 use crate::probe;
 use crate::supervisor;
 
@@ -23,16 +24,14 @@ fn log_to_logcat(msg: &str) {
 
 #[no_mangle]
 pub extern "system" fn Java_io_nestdroid_engine_NativeBridge_runCapabilityProbe(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _class: JClass,
 ) -> jstring {
     let result = probe::run_capability_probe();
     let json = serde_json::to_string(&result)
         .unwrap_or_else(|_| "{\"overall_verdict\":\"FAIL - serialization error\"}".to_string());
     log_to_logcat(&format!("Probe result: {}", json));
-    let output = env
-        .new_string(json)
-        .expect("Couldn't allocate Java string for probe result");
+    let output = env.new_string(json).expect("Couldn't allocate Java string");
     output.into_raw()
 }
 
@@ -46,14 +45,35 @@ pub extern "system" fn Java_io_nestdroid_engine_NativeBridge_runSupervisorTest(
         Ok(s) => s.into(),
         Err(_) => "/data/local/tmp".to_string(),
     };
-
     let result = supervisor::run_supervisor_test(&dir);
     let json = serde_json::to_string(&result)
         .unwrap_or_else(|_| "{\"overall_verdict\":\"FAIL - serialization error\"}".to_string());
     log_to_logcat(&format!("Supervisor test result: {}", json));
+    let output = env.new_string(json).expect("Couldn't allocate Java string");
+    output.into_raw()
+}
 
-    let output = env
-        .new_string(json)
-        .expect("Couldn't allocate Java string for supervisor result");
+#[no_mangle]
+pub extern "system" fn Java_io_nestdroid_engine_NativeBridge_runElfExecutionProbe(
+    mut env: JNIEnv,
+    _class: JClass,
+    native_lib_dir: JString,
+    files_dir: JString,
+) -> jstring {
+    let lib_dir: String = match env.get_string(&native_lib_dir) {
+        Ok(s) => s.into(),
+        Err(_) => String::new(),
+    };
+    let f_dir: String = match env.get_string(&files_dir) {
+        Ok(s) => s.into(),
+        Err(_) => String::new(),
+    };
+
+    let result = elf_probe::run_elf_execution_probe(&lib_dir, &f_dir);
+    let json = serde_json::to_string(&result)
+        .unwrap_or_else(|_| "{\"overall_verdict\":\"FAIL - serialization error\"}".to_string());
+    log_to_logcat(&format!("ELF exec probe result: {}", json));
+
+    let output = env.new_string(json).expect("Couldn't allocate Java string");
     output.into_raw()
 }
