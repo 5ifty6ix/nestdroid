@@ -8,19 +8,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import io.nestdroid.diagnostics.DiagnosticLogBuffer
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogExporterScreen() {
     val context = LocalContext.current
-    var logText by remember {
-        mutableStateOf(
-            "NestDroid diagnostic log\n" +
-            "Host app version: 0.1.0-alpha\n" +
-            "No native engine logs yet (native engine arrives in a later phase)\n"
-        )
-    }
+    val logText by DiagnosticLogBuffer.log.collectAsState()
 
     Scaffold(topBar = { TopAppBar(title = { Text("Diagnostic Logs") }) }) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
