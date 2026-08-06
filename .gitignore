@@ -1,0 +1,39 @@
+# --- Android Studio / Gradle ---
+*.iml
+.gradle/
+/local.properties
+.idea/
+.DS_Store
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# --- Rust / Cargo ---
+target/
+Cargo.lock
+
+# --- Native build outputs ---
+*.so
+*.o
+
+# --- AOSP / Guest OS build artifacts (never commit these) ---
+guest-os-src/
+out/
+*.img
+*.tar
+*.tar.gz
+*.tar.xz
+
+# --- Signing / secrets ---
+*.jks
+*.keystore
+*.pem
+*.p12
+secrets.properties
+
+# --- Misc ---
+*.log
+.env
