@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.nestdroid.diagnostics.DiagnosticLogBuffer
 import io.nestdroid.engine.NativeBridge
@@ -15,11 +16,14 @@ import io.nestdroid.shizuku.ShizukuState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen() {
+    val context = LocalContext.current
     val shizukuState by ShizukuManager.state.collectAsState()
     var ppkStatus by remember { mutableStateOf("Unknown") }
     var ppkBusy by remember { mutableStateOf(false) }
     var probeResult by remember { mutableStateOf("Not yet run") }
     var probeBusy by remember { mutableStateOf(false) }
+    var supervisorResult by remember { mutableStateOf("Not yet run") }
+    var supervisorBusy by remember { mutableStateOf(false) }
 
     Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp)) {
@@ -36,45 +40,14 @@ fun SettingsScreen() {
             )
 
             Spacer(Modifier.height(24.dp))
-            Divider()
-            Spacer(Modifier.height(24.dp))
-
-            Text("Phantom Process Killer", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Disabling PPK prevents the host OS from killing background guest processes.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            Spacer(Modifier.height(8.dp))
-            Text("Status: $ppkStatus")
-            Spacer(Modifier.height(8.dp))
-            Button(
-                enabled = shizukuState == ShizukuState.GRANTED && !ppkBusy,
-                onClick = {
-                    ppkBusy = true
-                    val result = PhantomProcessKiller.disable()
-                    ppkStatus = if (result.exitCode == 0) "Disabled" else "Failed: ${result.stderr}"
-                    ppkBusy = false
-                }
-            ) {
-                Text("Disable Phantom Process Killer")
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Divider()
+            HorizontalDivider()
             Spacer(Modifier.height(24.dp))
 
             Text("Native Engine Diagnostics", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
-            Text(
-                "One-time feasibility test: confirms this app is permitted to use ptrace() and SECCOMP-BPF on this device.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            Spacer(Modifier.height(8.dp))
-            Text("Last result:")
+            Text("Last capability probe result:")
             Text(probeResult, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
-
             Row {
                 Button(
                     enabled = !probeBusy,
@@ -85,9 +58,7 @@ fun SettingsScreen() {
                         DiagnosticLogBuffer.append("PROBE", result)
                         probeBusy = false
                     }
-                ) {
-                    Text("Run Capability Probe")
-                }
+                ) { Text("Run Capability Probe") }
 
                 Spacer(Modifier.width(8.dp))
 
@@ -98,17 +69,46 @@ fun SettingsScreen() {
                         val text = logs.stdout.ifBlank { "(no matching logcat lines found)" }
                         DiagnosticLogBuffer.append("LOGCAT", text)
                     }
-                ) {
-                    Text("Fetch Native Logs")
-                }
+                ) { Text("Fetch Native Logs") }
+                
+                Spacer(Modifier.width(8.dp))
+
+                Button(
+                    enabled = shizukuState == ShizukuState.GRANTED,
+                    onClick = {
+                        val logs = ShizukuShell.exec("logcat -d -b crash -t 100")
+                        val text = logs.stdout.ifBlank { logs.stderr }.ifBlank { "(no crash logs found)" }
+                        DiagnosticLogBuffer.append("CRASH LOG", text)
+                    }
+                ) { Text("Fetch Crash Logs") }
             }
 
             Spacer(Modifier.height(24.dp))
-            Divider()
+            HorizontalDivider()
             Spacer(Modifier.height(24.dp))
-            Text("About", style = MaterialTheme.typography.titleMedium)
-            Text("NestDroid v0.1.0-alpha")
-            Text("Apache License 2.0")
+
+            Text("Syscall Interception Engine (Phase 4A)", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Spawns a test binary under supervision, intercepts getuid() and openat(), " +
+                "and rewrites both the return value and the file path in-flight.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(8.dp))
+            Text("Last result:")
+            Text(supervisorResult, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(8.dp))
+            Button(
+                enabled = !supervisorBusy,
+                onClick = {
+                    supervisorBusy = true
+                    val privateDir = context.filesDir.absolutePath
+                    val result = NativeBridge.runSupervisorTest(privateDir)
+                    supervisorResult = result
+                    DiagnosticLogBuffer.append("SUPERVISOR", result)
+                    supervisorBusy = false
+                }
+            ) { Text("Run Supervisor Test") }
         }
     }
 }
