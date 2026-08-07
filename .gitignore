@@ -37,3 +37,6 @@ secrets.properties
 # --- Misc ---
 *.log
 .env
+app/build/
+native-engine/cpp-glue/test_target
+native-engine/cpp-glue/test_target_4b
