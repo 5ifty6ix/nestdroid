@@ -41,6 +41,7 @@ pub struct IoVec {
 
 extern "C" {
     pub fn ptrace(request: c_int, pid: pid_t, addr: *mut c_void, data: *mut c_void) -> c_long;
+    pub fn waitpid(pid: pid_t, status: *mut c_int, options: c_int) -> pid_t;
 }
 
 pub fn wifstopped(status: c_int) -> bool { (status & 0xff) == 0x7f }
@@ -50,4 +51,20 @@ pub fn wexitstatus(status: c_int) -> c_int { (status >> 8) & 0xff }
 
 pub fn is_seccomp_event(status: c_int) -> bool {
     (status >> 8) == (SIGTRAP | (PTRACE_EVENT_SECCOMP << 8))
+}
+
+pub unsafe fn get_regs(pid: pid_t, regs: &mut UserPtRegs) -> bool {
+    let iov = IoVec {
+        iov_base: regs as *mut _ as *mut c_void,
+        iov_len: std::mem::size_of::<UserPtRegs>(),
+    };
+    ptrace(PTRACE_GETREGSET, pid, NT_PRSTATUS as *mut c_void, &iov as *const _ as *mut c_void) != -1
+}
+
+pub unsafe fn set_regs(pid: pid_t, regs: &UserPtRegs) -> bool {
+    let iov = IoVec {
+        iov_base: regs as *const _ as *mut c_void,
+        iov_len: std::mem::size_of::<UserPtRegs>(),
+    };
+    ptrace(PTRACE_SETREGSET, pid, NT_PRSTATUS as *mut c_void, &iov as *const _ as *mut c_void) != -1
 }
