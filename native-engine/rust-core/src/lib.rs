@@ -4,4 +4,6 @@ mod supervisor;
 mod elf_probe;
 mod rewrite_engine;
 mod phase4b_test;
+mod uid_spoof;
+mod phase4c_test;
 mod jni_bridge;

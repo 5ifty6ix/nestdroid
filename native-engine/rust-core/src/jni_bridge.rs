@@ -65,3 +65,15 @@ pub extern "system" fn Java_io_nestdroid_engine_NativeBridge_runRewriteEngineTes
     log_to_logcat(&format!("Rewrite engine test result: {}", json));
     env.new_string(json).expect("alloc failed").into_raw()
 }
+
+#[no_mangle]
+pub extern "system" fn Java_io_nestdroid_engine_NativeBridge_runUidSpoofTest(
+    mut env: JNIEnv, _class: JClass, native_lib_dir: JString, files_dir: JString,
+) -> jstring {
+    let lib_dir: String = env.get_string(&native_lib_dir).map(|s| s.into()).unwrap_or_default();
+    let f_dir: String = env.get_string(&files_dir).map(|s| s.into()).unwrap_or_default();
+    let result = crate::phase4c_test::run_uid_spoof_test(&lib_dir, &f_dir);
+    let json = serde_json::to_string(&result).unwrap_or_default();
+    log_to_logcat(&format!("UID Spoof test result: {}", json));
+    env.new_string(json).expect("alloc failed").into_raw()
+}
