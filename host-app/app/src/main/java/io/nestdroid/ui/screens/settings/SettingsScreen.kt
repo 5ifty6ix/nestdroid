@@ -14,23 +14,37 @@ import io.nestdroid.shizuku.PhantomProcessKiller
 import io.nestdroid.shizuku.ShizukuManager
 import io.nestdroid.shizuku.ShizukuShell
 import io.nestdroid.shizuku.ShizukuState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen() {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val shizukuState by ShizukuManager.state.collectAsState()
+    
     var ppkStatus by remember { mutableStateOf("Unknown") }
+    var ppkBusy by remember { mutableStateOf(false) }
+    
     var probeResult by remember { mutableStateOf("Not yet run") }
     var probeBusy by remember { mutableStateOf(false) }
+    
     var supervisorResult by remember { mutableStateOf("Not yet run") }
     var supervisorBusy by remember { mutableStateOf(false) }
+    
     var elfProbeResult by remember { mutableStateOf("Not yet run") }
     var elfProbeBusy by remember { mutableStateOf(false) }
+    
     var rewriteResult by remember { mutableStateOf("Not yet run") }
     var rewriteBusy by remember { mutableStateOf(false) }
+    
     var spoofResult by remember { mutableStateOf("Not yet run") }
     var spoofBusy by remember { mutableStateOf(false) }
+    
+    var shimsResult by remember { mutableStateOf("Not yet run") }
+    var shimsBusy by remember { mutableStateOf(false) }
 
     Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
         Column(
@@ -59,11 +73,18 @@ fun SettingsScreen() {
             Text("Status: $ppkStatus")
             Spacer(Modifier.height(8.dp))
             Button(
-                enabled = shizukuState == ShizukuState.GRANTED,
+                enabled = shizukuState == ShizukuState.GRANTED && !ppkBusy,
                 onClick = {
-                    val result = PhantomProcessKiller.disable()
-                    ppkStatus = if (result.exitCode == 0) "Disabled" else "Failed: ${result.stderr}"
-                    DiagnosticLogBuffer.append("PPK", ppkStatus)
+                    ppkBusy = true
+                    coroutineScope.launch(Dispatchers.IO) {
+                        val result = PhantomProcessKiller.disable()
+                        val status = if (result.exitCode == 0) "Disabled" else "Failed: ${result.stderr}"
+                        withContext(Dispatchers.Main) {
+                            ppkStatus = status
+                            DiagnosticLogBuffer.append("PPK", status)
+                            ppkBusy = false
+                        }
+                    }
                 }
             ) { Text("Disable Phantom Process Killer") }
 
@@ -76,15 +97,23 @@ fun SettingsScreen() {
             Row {
                 Button(enabled = !probeBusy, onClick = {
                     probeBusy = true
-                    val result = NativeBridge.runCapabilityProbe()
-                    probeResult = result
-                    DiagnosticLogBuffer.append("PROBE", result)
-                    probeBusy = false
+                    coroutineScope.launch(Dispatchers.IO) {
+                        val result = NativeBridge.runCapabilityProbe()
+                        withContext(Dispatchers.Main) {
+                            probeResult = result
+                            DiagnosticLogBuffer.append("PROBE", result)
+                            probeBusy = false
+                        }
+                    }
                 }) { Text("Run Capability Probe") }
                 Spacer(Modifier.width(8.dp))
                 Button(enabled = shizukuState == ShizukuState.GRANTED, onClick = {
-                    val logs = ShizukuShell.exec("logcat -d -s NestDroidNative:V")
-                    DiagnosticLogBuffer.append("LOGCAT", logs.stdout.ifBlank { "(none)" })
+                    coroutineScope.launch(Dispatchers.IO) {
+                        val logs = ShizukuShell.exec("logcat -d -s NestDroidNative:V")
+                        withContext(Dispatchers.Main) {
+                            DiagnosticLogBuffer.append("LOGCAT", logs.stdout.ifBlank { "(none)" })
+                        }
+                    }
                 }) { Text("Fetch Native Logs") }
             }
 
@@ -96,10 +125,14 @@ fun SettingsScreen() {
             Spacer(Modifier.height(8.dp))
             Button(enabled = !supervisorBusy, onClick = {
                 supervisorBusy = true
-                val result = NativeBridge.runSupervisorTest(context.filesDir.absolutePath)
-                supervisorResult = result
-                DiagnosticLogBuffer.append("SUPERVISOR", result)
-                supervisorBusy = false
+                coroutineScope.launch(Dispatchers.IO) {
+                    val result = NativeBridge.runSupervisorTest(context.filesDir.absolutePath)
+                    withContext(Dispatchers.Main) {
+                        supervisorResult = result
+                        DiagnosticLogBuffer.append("SUPERVISOR", result)
+                        supervisorBusy = false
+                    }
+                }
             }) { Text("Run Supervisor Test") }
 
             Spacer(Modifier.height(24.dp)); Divider(); Spacer(Modifier.height(24.dp))
@@ -110,53 +143,83 @@ fun SettingsScreen() {
             Spacer(Modifier.height(8.dp))
             Button(enabled = !elfProbeBusy, onClick = {
                 elfProbeBusy = true
-                val result = NativeBridge.runElfExecutionProbe(
-                    context.applicationInfo.nativeLibraryDir,
-                    context.filesDir.absolutePath
-                )
-                elfProbeResult = result
-                DiagnosticLogBuffer.append("ELF_PROBE", result)
-                elfProbeBusy = false
+                coroutineScope.launch(Dispatchers.IO) {
+                    val result = NativeBridge.runElfExecutionProbe(
+                        context.applicationInfo.nativeLibraryDir,
+                        context.filesDir.absolutePath
+                    )
+                    withContext(Dispatchers.Main) {
+                        elfProbeResult = result
+                        DiagnosticLogBuffer.append("ELF_PROBE", result)
+                        elfProbeBusy = false
+                    }
+                }
             }) { Text("Run ELF Execution Probe") }
 
             Spacer(Modifier.height(24.dp)); Divider(); Spacer(Modifier.height(24.dp))
 
             Text("Path Rewrite Engine (Phase 4B)", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
-            Text(
-                "Tests prefix-based path rewriting: an in-place rewrite (short target), " +
-                "a scratch-memory injection rewrite (long target), and a passthrough " +
-                "control case (unmatched path).",
-                style = MaterialTheme.typography.bodySmall
-            )
-            Spacer(Modifier.height(8.dp))
             Text(rewriteResult, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             Button(enabled = !rewriteBusy, onClick = {
                 rewriteBusy = true
-                val result = NativeBridge.runRewriteEngineTest(
-                    context.applicationInfo.nativeLibraryDir,
-                    context.filesDir.absolutePath
-                )
-                rewriteResult = result
-                DiagnosticLogBuffer.append("REWRITE_ENGINE", result)
-                rewriteBusy = false
+                coroutineScope.launch(Dispatchers.IO) {
+                    val result = NativeBridge.runRewriteEngineTest(
+                        context.applicationInfo.nativeLibraryDir,
+                        context.filesDir.absolutePath
+                    )
+                    withContext(Dispatchers.Main) {
+                        rewriteResult = result
+                        DiagnosticLogBuffer.append("REWRITE_ENGINE", result)
+                        rewriteBusy = false
+                    }
+                }
             }) { Text("Run Rewrite Engine Test") }
 
             Spacer(Modifier.height(24.dp)); Divider(); Spacer(Modifier.height(24.dp))
+
             Text("UID/GID Spoof Layer (Phase 4C)", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
             Text(spoofResult, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             Button(enabled = !spoofBusy, onClick = {
                 spoofBusy = true
-                val result = NativeBridge.runUidSpoofTest(context.applicationInfo.nativeLibraryDir, context.filesDir.absolutePath)
-                spoofResult = result
-                DiagnosticLogBuffer.append("UID_SPOOF", result)
-                spoofBusy = false
+                coroutineScope.launch(Dispatchers.IO) {
+                    val result = NativeBridge.runUidSpoofTest(
+                        context.applicationInfo.nativeLibraryDir,
+                        context.filesDir.absolutePath
+                    )
+                    withContext(Dispatchers.Main) {
+                        spoofResult = result
+                        DiagnosticLogBuffer.append("UID_SPOOF", result)
+                        spoofBusy = false
+                    }
+                }
             }) { Text("Run UID Spoof Test") }
+
             Spacer(Modifier.height(24.dp)); Divider(); Spacer(Modifier.height(24.dp))
 
+            Text("Bionic Syscall Shims (Phase 4D)", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Text(shimsResult, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(8.dp))
+            Button(enabled = !shimsBusy, onClick = {
+                shimsBusy = true
+                coroutineScope.launch(Dispatchers.IO) {
+                    val result = NativeBridge.runBionicShimsTest(
+                        context.applicationInfo.nativeLibraryDir,
+                        context.filesDir.absolutePath
+                    )
+                    withContext(Dispatchers.Main) {
+                        shimsResult = result
+                        DiagnosticLogBuffer.append("BIONIC_SHIMS", result)
+                        shimsBusy = false
+                    }
+                }
+            }) { Text("Run Bionic Shims Test") }
+
+            Spacer(Modifier.height(24.dp)); Divider(); Spacer(Modifier.height(24.dp))
             Text("About", style = MaterialTheme.typography.titleMedium)
             Text("NestDroid v0.1.0-alpha")
             Text("Apache License 2.0")

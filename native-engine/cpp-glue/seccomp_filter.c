@@ -39,18 +39,27 @@ int nestdroid_install_trace_filter(void) {
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, SECCOMP_DATA_NR_OFFSET),
 
-        /* Jump to TRACE (offset 8) if syscall matches, else continue (offset 0) */
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 56, 8, 0),  // openat
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 148, 7, 0), // getresuid (ARM64: 148)
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 150, 6, 0), // getresgid (ARM64: 150)
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 158, 5, 0), // getgroups
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 174, 4, 0), // getuid
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 175, 3, 0), // geteuid
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 176, 2, 0), // getgid
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 177, 1, 0), // getegid
+        /* ENOSYS Shims - Return -38 directly from the kernel! */
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 22,  15, 0), // epoll_pwait
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 279, 14, 0), // memfd_create
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 441, 13, 0), // epoll_pwait2
 
-        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW), // Fallthrough
-        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRACE), // Target for jumps
+        /* TRACE Shims - Wake up the ptrace supervisor */
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 48,  10, 0),  // faccessat
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 56,  9, 0),   // openat
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 291, 8, 0),   // statx
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 439, 7, 0),   // faccessat2
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 148, 6, 0),   // getresuid
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 150, 5, 0),   // getresgid
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 158, 4, 0),   // getgroups
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 174, 3, 0),   // getuid
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 175, 2, 0),   // geteuid
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 176, 1, 0),   // getgid
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 177, 0, 1),   // getegid
+
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRACE),      // Target for TRACE
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),      // Target for Fallthrough
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | 38), // Target for ENOSYS
     };
 
     struct sock_fprog prog;

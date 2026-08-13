@@ -6,4 +6,5 @@ mod rewrite_engine;
 mod phase4b_test;
 mod uid_spoof;
 mod phase4c_test;
+mod phase4d_test;
 mod jni_bridge;
